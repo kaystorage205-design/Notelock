@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kho Riêng Tư">
+  <title>Kho Riêng Tư</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #1c1c1e;
+      --text: #ffffff;
+      --accent: #0a84ff;
+      --danger: #ff453a;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+      overflow-x: hidden;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* MÀN HÌNH KHÓA */
+    #lock-screen {
+      position: fixed; inset: 0; background: var(--bg); z-index: 1000;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    #lock-title { font-size: 20px; font-weight: 600; margin-bottom: 24px; }
+    .dots { display: flex; gap: 18px; margin-bottom: 48px; }
+    .dot {
+      width: 14px; height: 14px; border-radius: 50%;
+      border: 1.5px solid #fff; transition: 0.15s;
+    }
+    .dot.filled { background: #fff; }
+    .dot.error { border-color: var(--danger); background: var(--danger); }
+    .keypad {
+      display: grid; grid-template-columns: repeat(3, 76px); gap: 20px 28px;
+    }
+    .key {
+      width: 76px; height: 76px; border-radius: 50%;
+      background: var(--surface); color: #fff; font-size: 30px; font-weight: 400;
+      display: flex; align-items: center; justify-content: center;
+      border: none; cursor: pointer;
+    }
+    .key:active { background: #3a3a3c; }
+    .key.empty { background: transparent; pointer-events: none; }
+    .key.del { background: transparent; font-size: 20px; }
+
+    /* GIAO DIỆN CHÍNH */
+    header {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 18px; background: rgba(0,0,0,0.8); backdrop-filter: blur(16px);
+      border-bottom: 0.5px solid #2c2c2e;
+    }
+    header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    .header-actions { display: flex; gap: 12px; }
+    .btn {
+      background: var(--surface); color: var(--accent); border: none;
+      padding: 8px 14px; border-radius: 18px; font-size: 15px; font-weight: 600;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+
+    /* LƯỚI ẢNH/VIDEO */
+    #gallery {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+      padding: 2px 0 80px;
+    }
+    .item {
+      position: relative; aspect-ratio: 1/1; background: #111; overflow: hidden;
+    }
+    .item img, .item video {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .badge {
+      position: absolute; bottom: 6px; right: 6px;
+      background: rgba(0,0,0,0.65); color: #fff;
+      font-size: 11px; padding: 2px 6px; border-radius: 6px; font-weight: 600;
+    }
+    #empty-state {
+      text-align: center; color: #8e8e93; margin-top: 120px; font-size: 15px;
+    }
+
+    /* TRÌNH XEM TOÀN MÀN HÌNH */
+    #viewer {
+      position: fixed; inset: 0; background: #000; z-index: 500;
+      display: none; align-items: center; justify-content: center;
+    }
+    #viewer.active { display: flex; }
+    #viewer-content {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    }
+    #viewer-content img, #viewer-content video {
+      max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain;
+    }
+    .viewer-bar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 510;
+      display: flex; justify-content: space-between;
+      padding: calc(env(safe-area-inset-top) + 12px) 18px 14px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+      transition: opacity 0.2s;
+    }
+    .viewer-bar.hidden { opacity: 0; pointer-events: none; }
+    .v-btn {
+      background: rgba(44,44,46,0.75); color: #fff; border: none;
+      padding: 8px 16px; border-radius: 20px; font-size: 15px; font-weight: 600;
+      backdrop-filter: blur(10px);
+    }
+    .v-btn.danger { color: var(--danger); }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+
+  <!-- MÀN HÌNH KHÓA PIN -->
+  <div id="lock-screen">
+    <div id="lock-title">Nhập mật khẩu</div>
+    <div class="dots">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
+    </div>
+    <div class="keypad">
+      <button class="key" onclick="pressKey('1')">1</button>
+      <button class="key" onclick="pressKey('2')">2</button>
+      <button class="key" onclick="pressKey('3')">3</button>
+      <button class="key" onclick="pressKey('4')">4</button>
+      <button class="key" onclick="pressKey('5')">5</button>
+      <button class="key" onclick="pressKey('6')">6</button>
+      <button class="key" onclick="pressKey('7')">7</button>
+      <button class="key" onclick="pressKey('8')">8</button>
+      <button class="key" onclick="pressKey('9')">9</button>
+      <button class="key empty"></button>
+      <button class="key" onclick="pressKey('0')">0</button>
+      <button class="key del" onclick="delKey()">Xóa</button>
+    </div>
+  </div>
+
+  <!-- GIAO DIỆN CHÍNH -->
+  <header>
+    <h1>Kho Riêng Tư</h1>
+    <div class="header-actions">
+      <button class="btn" onclick="lockApp()">Khóa</button>
+      <button class="btn btn-primary" onclick="document.getElementById('file-input').click()">+ Thêm</button>
+    </div>
+  </header>
+
+  <input type="file" id="file-input" accept="image/*,video/*" multiple>
+  <div id="empty-state">Chưa có ảnh hoặc video nào.<br>Nhấn <b>+ Thêm</b> để lưu trữ.</div>
+  <div id="gallery"></div>
+
+  <!-- TRÌNH XEM TOÀN MÀN HÌNH -->
+  <div id="viewer">
+    <div class="viewer-bar" id="viewer-bar">
+      <button class="v-btn" onclick="closeViewer()">Đóng</button>
+      <button class="v-btn danger" onclick="deleteCurrent()">Xóa</button>
+    </div>
+    <div id="viewer-content" onclick="toggleViewerBar()"></div>
+  </div>
+
+  <script>
+    // --- 1. QUẢN LÝ MẬT KHẨU ---
+    let inputPin = "";
+    let savedPin = localStorage.getItem("vault_pin");
+    const lockScreen = document.getElementById("lock-screen");
+    const lockTitle = document.getElementById("lock-title");
+    const dots = document.querySelectorAll(".dot");
+
+    function initLock() {
+      inputPin = "";
+      updateDots();
+      lockTitle.textContent = savedPin ? "Nhập mật khẩu" : "Tạo mật khẩu 4 số";
+      lockScreen.style.display = "flex";
+    }
+
+    function pressKey(num) {
+      if (inputPin.length >= 4) return;
+      inputPin += num;
+      updateDots();
+      if (inputPin.length === 4) {
+        setTimeout(checkPin, 120);
+      }
+    }
+
+    function delKey() {
+      inputPin = inputPin.slice(0, -1);
+      updateDots();
+    }
+
+    function updateDots(isError = false) {
+      dots.forEach((d, i) => {
+        d.classList.toggle("filled", i < inputPin.length);
+        d.classList.toggle("error", isError);
+      });
+    }
+
+    function checkPin() {
+      if (!savedPin) {
+        localStorage.setItem("vault_pin", inputPin);
+        savedPin = inputPin;
+        unlockApp();
+      } else if (inputPin === savedPin) {
+        unlockApp();
+      } else {
+        updateDots(true);
+        setTimeout(() => { inputPin = ""; updateDots(false); }, 400);
+      }
+    }
+
+    function unlockApp() {
+      lockScreen.style.display = "none";
+      loadGallery();
+    }
+
+    function lockApp() {
+      closeViewer();
+      initLock();
+    }
+
+    // Tự động khóa khi thoát app ra nền
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && savedPin) lockApp();
+    });
+
+    // --- 2. CƠ SỞ DỮ LIỆU INDEXEDDB ---
+    let db;
+    let currentItemId = null;
+    let activeUrls = [];
+
+    const req = indexedDB.open("PrivateVaultDB", 1);
+    req.onupgradeneeded = e => {
+      db = e.target.result;
+      if (!db.objectStoreNames.contains("media")) {
+        db.createObjectStore("media", { keyPath: "id", autoIncrement: true });
+      }
+    };
+    req.onsuccess = e => { db = e.target.result; };
+
+    // Thêm ảnh/video
+    document.getElementById("file-input").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files);
+      if (!files.length) return;
+      const tx = db.transaction("media", "readwrite");
+      const store = tx.objectStore("media");
+      for (const file of files) {
+        store.add({
+          type: file.type.startsWith("video") ? "video" : "image",
+          blob: file,
+          created: Date.now()
+        });
+      }
+      tx.oncomplete = () => {
+        e.target.value = "";
+        loadGallery();
+      };
+    });
+
+    // Hiển thị lưới
+    function loadGallery() {
+      if (!db) return;
+      activeUrls.forEach(u => URL.revokeObjectURL(u));
+      activeUrls = [];
+
+      const gallery = document.getElementById("gallery");
+      const empty = document.getElementById("empty-state");
+      gallery.innerHTML = "";
+
+      const tx = db.transaction("media", "readonly");
+      const store = tx.objectStore("media");
+      const reqAll = store.getAll();
+
+      reqAll.onsuccess = () => {
+        const items = reqAll.result.reverse();
+        empty.style.display = items.length ? "none" : "block";
+
+        items.forEach(item => {
+          const url = URL.createObjectURL(item.blob);
+          activeUrls.push(url);
+
+          const div = document.createElement("div");
+          div.className = "item";
+          div.onclick = () => openViewer(item, url);
+
+          if (item.type === "video") {
+            div.innerHTML = `<video src="${url}#t=0.1" muted playsinline preload="metadata"></video><span class="badge">VIDEO</span>`;
+          } else {
+            div.innerHTML = `<img src="${url}" loading="lazy">`;
+          }
+          gallery.appendChild(div);
+        });
+      };
+    }
+
+    // --- 3. TRÌNH XEM TOÀN MÀN HÌNH & TỰ ĐỘNG REPLAY ---
+    function openViewer(item, url) {
+      currentItemId = item.id;
+      const viewer = document.getElementById("viewer");
+      const content = document.getElementById("viewer-content");
+      const bar = document.getElementById("viewer-bar");
+
+      bar.classList.remove("hidden");
+      content.innerHTML = "";
+
+      if (item.type === "video") {
+        const video = document.createElement("video");
+        video.src = url;
+        video.loop = true;          // Tự động lặp lại (Replay)
+        video.playsInline = true;   // Chạy nội tuyến không bị bung player mặc định
+        video.autoplay = true;
+        video.controls = true;      // Có thanh tua và nút tiếng
+        content.appendChild(video);
+        video.play().catch(() => {});
+      } else {
+        const img = document.createElement("img");
+        img.src = url;
+        content.appendChild(img);
+      }
+      viewer.classList.add("active");
+    }
+
+    function toggleViewerBar() {
+      document.getElementById("viewer-bar").classList.toggle("hidden");
+    }
+
+    function closeViewer() {
+      const viewer = document.getElementById("viewer");
+      const content = document.getElementById("viewer-content");
+      content.innerHTML = ""; // Dừng video ngay lập tức
+      viewer.classList.remove("active");
+      currentItemId = null;
+    }
+
+    function deleteCurrent() {
+      if (!currentItemId || !confirm("Xóa mục này khỏi kho?")) return;
+      const tx = db.transaction("media", "readwrite");
+      tx.objectStore("media").delete(currentItemId);
+      tx.oncomplete = () => {
+        closeViewer();
+        loadGallery();
+      };
+    }
+
+    initLock();
+  </script>
+</body>
+</html>

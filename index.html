@@ -55,57 +55,69 @@
     header {
       position: sticky; top: 0; z-index: 10;
       display: flex; justify-content: space-between; align-items: center;
-      padding: 14px 18px; background: rgba(0,0,0,0.8); backdrop-filter: blur(16px);
+      padding: 14px 16px; background: rgba(0,0,0,0.85); backdrop-filter: blur(16px);
       border-bottom: 0.5px solid #2c2c2e;
     }
-    header h1 { margin: 0; font-size: 22px; font-weight: 700; }
-    .header-actions { display: flex; gap: 12px; }
+    header h1 { margin: 0; font-size: 21px; font-weight: 700; }
+    .header-actions { display: flex; gap: 10px; }
     .btn {
       background: var(--surface); color: var(--accent); border: none;
       padding: 8px 14px; border-radius: 18px; font-size: 15px; font-weight: 600;
     }
     .btn-primary { background: var(--accent); color: #fff; }
 
-    /* LƯỚI ẢNH/VIDEO */
+    /* DANH SÁCH CUỘN DỌC TRÀN MÀN HÌNH (KIỂU WORD) */
     #gallery {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
-      padding: 2px 0 80px;
+      display: flex; flex-direction: column; gap: 14px;
+      padding: 10px 0 90px;
     }
     .item {
-      position: relative; aspect-ratio: 1/1; background: #111; overflow: hidden;
+      position: relative; width: 100%; background: #111;
     }
     .item img, .item video {
-      width: 100%; height: 100%; object-fit: cover; display: block;
+      width: 100%; height: auto; display: block;
     }
     .badge {
-      position: absolute; bottom: 6px; right: 6px;
-      background: rgba(0,0,0,0.65); color: #fff;
-      font-size: 11px; padding: 2px 6px; border-radius: 6px; font-weight: 600;
+      position: absolute; bottom: 10px; right: 10px;
+      background: rgba(0,0,0,0.65); color: #fff; backdrop-filter: blur(6px);
+      font-size: 12px; padding: 4px 8px; border-radius: 8px; font-weight: 600;
     }
     #empty-state {
       text-align: center; color: #8e8e93; margin-top: 120px; font-size: 15px;
     }
 
-    /* TRÌNH XEM TOÀN MÀN HÌNH */
+    /* TRÌNH XEM TOÀN MÀN HÌNH + SLIDE QUA LẠI */
     #viewer {
       position: fixed; inset: 0; background: #000; z-index: 500;
-      display: none; align-items: center; justify-content: center;
+      display: none; width: 100vw; height: 100dvh;
     }
-    #viewer.active { display: flex; }
-    #viewer-content {
-      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    #viewer.active { display: block; }
+    #viewer-track {
+      display: flex; width: 100%; height: 100%;
+      overflow-x: auto; overflow-y: hidden;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
     }
-    #viewer-content img, #viewer-content video {
-      max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain;
+    #viewer-track::-webkit-scrollbar { display: none; }
+    .slide {
+      flex: 0 0 100vw; width: 100vw; height: 100%;
+      scroll-snap-align: center; scroll-snap-stop: always;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .slide img, .slide video {
+      max-width: 100%; max-height: 100%; width: 100%; height: 100%;
+      object-fit: contain;
     }
     .viewer-bar {
       position: fixed; top: 0; left: 0; right: 0; z-index: 510;
-      display: flex; justify-content: space-between;
-      padding: calc(env(safe-area-inset-top) + 12px) 18px 14px;
-      background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+      display: flex; justify-content: space-between; align-items: center;
+      padding: calc(env(safe-area-inset-top) + 12px) 16px 14px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.75), transparent);
       transition: opacity 0.2s;
     }
     .viewer-bar.hidden { opacity: 0; pointer-events: none; }
+    #viewer-counter { font-size: 15px; font-weight: 600; color: #fff; }
     .v-btn {
       background: rgba(44,44,46,0.75); color: #fff; border: none;
       padding: 8px 16px; border-radius: 20px; font-size: 15px; font-weight: 600;
@@ -152,13 +164,14 @@
   <div id="empty-state">Chưa có ảnh hoặc video nào.<br>Nhấn <b>+ Thêm</b> để lưu trữ.</div>
   <div id="gallery"></div>
 
-  <!-- TRÌNH XEM TOÀN MÀN HÌNH -->
+  <!-- TRÌNH XEM TOÀN MÀN HÌNH + SLIDE -->
   <div id="viewer">
     <div class="viewer-bar" id="viewer-bar">
       <button class="v-btn" onclick="closeViewer()">Đóng</button>
+      <span id="viewer-counter"></span>
       <button class="v-btn danger" onclick="deleteCurrent()">Xóa</button>
     </div>
-    <div id="viewer-content" onclick="toggleViewerBar()"></div>
+    <div id="viewer-track"></div>
   </div>
 
   <script>
@@ -180,9 +193,7 @@
       if (inputPin.length >= 4) return;
       inputPin += num;
       updateDots();
-      if (inputPin.length === 4) {
-        setTimeout(checkPin, 120);
-      }
+      if (inputPin.length === 4) setTimeout(checkPin, 120);
     }
 
     function delKey() {
@@ -220,15 +231,15 @@
       initLock();
     }
 
-    // Tự động khóa khi thoát app ra nền
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && savedPin) lockApp();
     });
 
     // --- 2. CƠ SỞ DỮ LIỆU INDEXEDDB ---
     let db;
-    let currentItemId = null;
-    let activeUrls = [];
+    let mediaItems = [];
+    let currentIndex = 0;
+    let slideObserver = null;
 
     const req = indexedDB.open("PrivateVaultDB", 1);
     req.onupgradeneeded = e => {
@@ -239,8 +250,7 @@
     };
     req.onsuccess = e => { db = e.target.result; };
 
-    // Thêm ảnh/video
-    document.getElementById("file-input").addEventListener("change", async (e) => {
+    document.getElementById("file-input").addEventListener("change", (e) => {
       const files = Array.from(e.target.files);
       if (!files.length) return;
       const tx = db.transaction("media", "readwrite");
@@ -258,34 +268,34 @@
       };
     });
 
-    // Hiển thị lưới
     function loadGallery() {
       if (!db) return;
-      activeUrls.forEach(u => URL.revokeObjectURL(u));
-      activeUrls = [];
+      mediaItems.forEach(m => URL.revokeObjectURL(m.url));
+      mediaItems = [];
 
       const gallery = document.getElementById("gallery");
       const empty = document.getElementById("empty-state");
       gallery.innerHTML = "";
 
       const tx = db.transaction("media", "readonly");
-      const store = tx.objectStore("media");
-      const reqAll = store.getAll();
+      const reqAll = tx.objectStore("media").getAll();
 
       reqAll.onsuccess = () => {
         const items = reqAll.result.reverse();
         empty.style.display = items.length ? "none" : "block";
 
-        items.forEach(item => {
+        items.forEach((item, index) => {
           const url = URL.createObjectURL(item.blob);
-          activeUrls.push(url);
+          mediaItems.push({ id: item.id, type: item.type, url });
 
           const div = document.createElement("div");
           div.className = "item";
-          div.onclick = () => openViewer(item, url);
+          div.onclick = () => openViewer(index);
 
           if (item.type === "video") {
-            div.innerHTML = `<video src="${url}#t=0.1" muted playsinline preload="metadata"></video><span class="badge">VIDEO</span>`;
+            div.innerHTML = `
+              <video src="${url}" muted loop autoplay playsinline preload="metadata"></video>
+              <span class="badge">▶ VIDEO</span>`;
           } else {
             div.innerHTML = `<img src="${url}" loading="lazy">`;
           }
@@ -294,31 +304,64 @@
       };
     }
 
-    // --- 3. TRÌNH XEM TOÀN MÀN HÌNH & TỰ ĐỘNG REPLAY ---
-    function openViewer(item, url) {
-      currentItemId = item.id;
+    // --- 3. TRÌNH XEM TOÀN MÀN HÌNH & SLIDE QUA LẠI ---
+    function openViewer(startIndex) {
+      currentIndex = startIndex;
       const viewer = document.getElementById("viewer");
-      const content = document.getElementById("viewer-content");
+      const track = document.getElementById("viewer-track");
       const bar = document.getElementById("viewer-bar");
 
       bar.classList.remove("hidden");
-      content.innerHTML = "";
+      track.innerHTML = "";
+      if (slideObserver) slideObserver.disconnect();
 
-      if (item.type === "video") {
-        const video = document.createElement("video");
-        video.src = url;
-        video.loop = true;          // Tự động lặp lại (Replay)
-        video.playsInline = true;   // Chạy nội tuyến không bị bung player mặc định
-        video.autoplay = true;
-        video.controls = true;      // Có thanh tua và nút tiếng
-        content.appendChild(video);
-        video.play().catch(() => {});
-      } else {
-        const img = document.createElement("img");
-        img.src = url;
-        content.appendChild(img);
-      }
+      mediaItems.forEach((item, idx) => {
+        const slide = document.createElement("div");
+        slide.className = "slide";
+        slide.dataset.index = idx;
+
+        if (item.type === "video") {
+          const video = document.createElement("video");
+          video.src = item.url;
+          video.loop = true;
+          video.playsInline = true;
+          video.controls = true;
+          video.preload = "metadata";
+          slide.appendChild(video);
+        } else {
+          const img = document.createElement("img");
+          img.src = item.url;
+          img.onclick = toggleViewerBar;
+          slide.appendChild(img);
+        }
+        track.appendChild(slide);
+      });
+
       viewer.classList.add("active");
+      track.scrollTo({ left: startIndex * window.innerWidth, behavior: "instant" });
+      updateCounter();
+
+      // Tự động phát video khi vuốt tới & dừng video khi vuốt đi
+      slideObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          const idx = Number(entry.target.dataset.index);
+          const video = entry.target.querySelector("video");
+          if (entry.isIntersecting) {
+            currentIndex = idx;
+            updateCounter();
+            if (video) video.play().catch(() => {});
+          } else if (video) {
+            video.pause();
+            video.currentTime = 0;
+          }
+        });
+      }, { root: track, threshold: 0.6 });
+
+      track.querySelectorAll(".slide").forEach(s => slideObserver.observe(s));
+    }
+
+    function updateCounter() {
+      document.getElementById("viewer-counter").textContent = `${currentIndex + 1} / ${mediaItems.length}`;
     }
 
     function toggleViewerBar() {
@@ -326,17 +369,18 @@
     }
 
     function closeViewer() {
-      const viewer = document.getElementById("viewer");
-      const content = document.getElementById("viewer-content");
-      content.innerHTML = ""; // Dừng video ngay lập tức
-      viewer.classList.remove("active");
-      currentItemId = null;
+      if (slideObserver) slideObserver.disconnect();
+      const track = document.getElementById("viewer-track");
+      track.querySelectorAll("video").forEach(v => v.pause());
+      track.innerHTML = "";
+      document.getElementById("viewer").classList.remove("active");
     }
 
     function deleteCurrent() {
-      if (!currentItemId || !confirm("Xóa mục này khỏi kho?")) return;
+      const target = mediaItems[currentIndex];
+      if (!target || !confirm("Xóa mục này khỏi kho?")) return;
       const tx = db.transaction("media", "readwrite");
-      tx.objectStore("media").delete(currentItemId);
+      tx.objectStore("media").delete(target.id);
       tx.oncomplete = () => {
         closeViewer();
         loadGallery();
